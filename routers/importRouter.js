@@ -47,4 +47,24 @@ importRouter.post("/import/rombel", importAuth, upload.single("file"), checkImpo
 importRouter.post("/upload/file", jwtValidateMiddleware, upload.single("file"), tolakFileBerbahaya, uploadImage);
 importRouter.post("/delete/file", jwtValidateMiddleware, hapusFile);
 
+// OCR gambar soal (bank soal): gambar hanya di memori, tidak disimpan ke disk.
+// Mengembalikan teks mentah; pemilahan soal per tipe dilakukan di frontend (utils/parseSoal.js).
+const multer = require("multer");
+const { bacaTeks } = require("../utils/ocr");
+const uploadOcr = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(png|jpe?g|webp|bmp|gif)$/i.test(file.mimetype)),
+});
+importRouter.post("/soal/ocr", jwtValidateMiddleware, uploadOcr.single("file"), async (req, res) => {
+  if (!req.file) return res.status(422).json({ status: "Fail", msg: "Kirim file gambar (PNG/JPG, maks 10 MB)" });
+  try {
+    const text = await bacaTeks(req.file.buffer);
+    return res.json({ status: "Success", text });
+  } catch (err) {
+    console.error("OCR gagal:", err.message);
+    return res.status(500).json({ status: "Fail", msg: "Gagal membaca teks dari gambar" });
+  }
+});
+
 module.exports = importRouter;
