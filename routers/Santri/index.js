@@ -25,6 +25,7 @@ const {
 } = require("../../controllers/Santri/ExamController");
 const { listHasilUjain } = require("../../controllers/Santri/HasilUjian");
 const { listTidakHadir } = require("../../controllers/Santri/Absensi");
+const { dashboardSiswa } = require("../../controllers/Santri/DashboardController");
 
 
 
@@ -69,6 +70,7 @@ const validateUpdate = [
 
 
 santri.use(santriAccessMiddleware);
+santri.get("/dashboard", dashboardSiswa);
 santri.get("/profile", profile);
 santri.put("/profile/update", validateFields, validateUpdate, updateSiswa);
 santri.get("/exam/list", getExam);

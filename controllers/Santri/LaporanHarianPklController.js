@@ -18,9 +18,16 @@ const idLocale = require("dayjs/locale/id"); // Import bahasa Indonesia
 dayjs.extend(localeData);
 dayjs.extend(localizedFormat);
 dayjs.locale(idLocale);
+// Kolom yang boleh diisi siswa (student_id, tanggal, lokasi ditentukan server)
+const KOLOM_LAPORAN = ["status", "judul_kegiatan", "isi_laporan", "foto"];
+const ambilKolom = (body, kolom) =>
+  Object.fromEntries(kolom.filter((k) => body?.[k] !== undefined).map((k) => [k, body[k]]));
+const hariIni = () => dayjs(new Date()).format("YYYY-MM-DD");
+
 const createLaporanPkl = response.requestResponse(async (req, res) => {
-  let payload = req.body;
-  let today = dayjs(new Date()).format("YYYY-MM-DD");
+  const payload = ambilKolom(req.body, KOLOM_LAPORAN);
+  if (!["hadir", "izin"].includes(payload.status)) payload.status = "hadir";
+  const today = hariIni();
   const existingLaporan = await LaporanHarianPklModel.findOne({
     where: {
       student_id: req.student_id,
@@ -28,14 +35,12 @@ const createLaporanPkl = response.requestResponse(async (req, res) => {
     },
   });
   if (existingLaporan) {
-    return {
-      statusCode: 400,
-      status: "fail",
-      message: "Anda hanya dapat membuat satu laporan per hari.",
-    };
+    // 422 agar FE menampilkan pesan gagal (sebelumnya HTTP 200 -> tampil sukses)
+    return { statusCode: 422, msg: "Laporan hari ini sudah dibuat. Silakan edit laporan yang ada." };
   }
   const laporanHarianPkl = await LaporanHarianPklModel.create({
     ...payload,
+    is_absen: payload.status !== "izin",
     latitude: -6.4871606,
     longtitude: 107.0185238,
     student_id: req.student_id,
@@ -44,34 +49,29 @@ const createLaporanPkl = response.requestResponse(async (req, res) => {
 
   return {
     statusCode: 201,
-    status: "success",
-    message: "Data Berhasil Diupload",
+    msg: "Laporan hari ini berhasil disimpan",
     data: laporanHarianPkl,
   };
 });
 const updateLaporanPkl = response.requestResponse(async (req, res) => {
   const { id } = req.params;
-  let payload = req.body;
+  // hanya laporan milik siswa ini
   const laporanPkl = await LaporanHarianPklModel.findOne({
-    where: {
-      id: id,
-    },
+    where: { id, student_id: req.student_id },
   });
   if (laporanPkl === null) {
-    return res.status(422).json({
-      status: "Fail",
-      msg: `Laporan Pkl dengan id ${id} tidak dapat Ditemukan`,
-    });
+    return { statusCode: 422, msg: "Laporan tidak ditemukan" };
   }
-  await LaporanHarianPklModel.update(payload, {
-    where: {
-      id: id,
-    },
-  });
+  if (laporanPkl.tanggal !== hariIni()) {
+    return { statusCode: 422, msg: "Laporan hanya bisa diedit di hari yang sama" };
+  }
+  const payload = ambilKolom(req.body, KOLOM_LAPORAN);
+  if (payload.status !== undefined && !["hadir", "izin"].includes(payload.status)) delete payload.status;
+  await LaporanHarianPklModel.update(payload, { where: { id, student_id: req.student_id } });
   return {
     statusCode: 201,
-    message: `Data dengan id ${id} Berhasil Di Update`,
-    data: req.body,
+    msg: "Laporan berhasil diperbarui",
+    data: payload,
   };
 });
 // tes
@@ -121,9 +121,8 @@ const laporanPklList = response.requestResponse(async (req, res) => {
 const detailLaporanPkl = response.requestResponse(async (req, res) => {
   const { id } = req.params;
   const laporanPkl = await LaporanHarianPklModel.findOne({
-    where: {
-      id: id,
-    },
+    // hanya laporan milik siswa ini
+    where: { id, student_id: req.student_id },
     include: [
       {
         require: true,
@@ -151,10 +150,11 @@ const downloadPdf = response.requestResponse(async (req, res) => {
   const reportBulanan = await LaporanHarianPklModel.findAll({
     where: {
       student_id: req.student_id,
-      created_at: {
+      // pakai kolom tanggal (hari laporan) & sertakan hari terakhir bulan
+      tanggal: {
         [Op.between]: [
-          new Date(tahun, bulan - 1, 1),
-          new Date(tahun, bulan, 0),
+          dayjs(`${tahun || dayjs().year()}-${String(bulan).padStart(2, "0")}-01`).format("YYYY-MM-DD"),
+          dayjs(`${tahun || dayjs().year()}-${String(bulan).padStart(2, "0")}-01`).endOf("month").format("YYYY-MM-DD"),
         ],
       },
     },
@@ -184,9 +184,8 @@ const downloadPdf = response.requestResponse(async (req, res) => {
         ],
       },
     ],
-    order: [["created_at", "ASC"]],
+    order: [["tanggal", "ASC"]],
   });
-  console.log('rer', reportBulanan)
 
   // if (!reportBulanan || reportBulanan.length === 0) {
   //   return res.status(404).json({
@@ -664,7 +663,6 @@ const dataBulanan = response.requestResponse(async (req, res) => {
       status: laporan.status,
     })),
   };
-  console.log("jalan");
   return {
     message: "berhasil",
     data: dataLaporan,

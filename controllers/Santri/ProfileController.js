@@ -9,7 +9,7 @@ const updateImage = async (req, res) => {
 	});
 
 	if(!user) {
-		res.status(403).json({
+		return res.status(403).json({
 			msg: 'Ada kesalahan!'
 		});
 	}
@@ -23,7 +23,6 @@ const updateImage = async (req, res) => {
 }
 
 const profile = async (req, res) => {
-  console.log(req.student_id)
 
 	const siswa = await studentModel.findOne({
 		where: {
@@ -38,7 +37,7 @@ const profile = async (req, res) => {
 	})
 
 	if (!siswa) {
-		res.status(403).json({
+		return res.status(403).json({
 			msg: 'Terjadi Kesalahan',
 		})
 	}

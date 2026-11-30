@@ -15,9 +15,18 @@ const tugasPklList = response.requestResponse(async (req, res) => {
     },
     attributes: ["pembimbing_id"],
   });
-  const pembimbingId = tempatPklRecord.pembimbing_id;
-  console.log('_-------------------->', pembimbingId)
   const { page, pageSize, dariTanggal, sampaiTanggal } = req.query;
+  // siswa belum ditempatkan PKL / belum punya pembimbing -> belum ada tugas
+  if (!tempatPklRecord?.pembimbing_id) {
+    return {
+      message: "Berhasil",
+      data: [],
+      page: req.page,
+      pageSize: pageSize,
+      pagination: { page: req.page, pageSize: pageSize, total: 0 },
+    };
+  }
+  const pembimbingId = tempatPklRecord.pembimbing_id;
   const { count, rows } = await TugasPklModel.findAndCountAll({
     where: {
       ...(checkQuery(dariTanggal) && {
@@ -37,7 +46,6 @@ const tugasPklList = response.requestResponse(async (req, res) => {
     limit: pageSize,
     offset: page,
   });
-  console.log("-------->", rows)
   return {
     message: "Berhasil",
     data: rows,

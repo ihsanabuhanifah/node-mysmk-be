@@ -6,10 +6,35 @@ const { Op } = require("sequelize");
 const dayjs = require("dayjs");
 const response = new RESPONSE_API();
 
-const createLaporanDiniyyah = response.requestResponse(async (req, res) => {
-  let today = dayjs(new Date()).format("YYYY-MM-DD");
+const LaporanHarianPklModel = require("../../models").laporan_harian_pkl;
 
-  let payload = req.body;
+// Kolom yang boleh diisi siswa
+const KOLOM_DINIYYAH = [
+  "dzikir_pagi",
+  "dzikir_petang",
+  "sholat_shubuh",
+  "sholat_dzuhur",
+  "sholat_ashar",
+  "sholat_magrib",
+  "sholat_isya",
+  "dari_surat",
+  "sampai_surat",
+  "dari_ayat",
+  "sampai_ayat",
+];
+const ambilKolom = (body) =>
+  Object.fromEntries(KOLOM_DINIYYAH.filter((k) => body?.[k] !== undefined).map((k) => [k, body[k]]));
+const hariIni = () => dayjs(new Date()).format("YYYY-MM-DD");
+
+const createLaporanDiniyyah = response.requestResponse(async (req, res) => {
+  const today = hariIni();
+  // laporan harian induk harus milik siswa ini & hari ini
+  const induk = await LaporanHarianPklModel.findOne({
+    where: { id: req.body?.laporan_harian_pkl_id, student_id: req.student_id },
+  });
+  if (!induk) return { statusCode: 422, msg: "Laporan harian tidak ditemukan" };
+  if (induk.tanggal !== today) return { statusCode: 422, msg: "Laporan diniyyah hanya bisa diisi di hari yang sama" };
+
   const existingLaporan = await LaporanDiniyyahModel.findOne({
     where: {
       student_id: req.student_id,
@@ -17,21 +42,17 @@ const createLaporanDiniyyah = response.requestResponse(async (req, res) => {
     },
   });
   if (existingLaporan) {
-    return {
-      statusCode: 400,
-      status: "fail",
-      message: "Anda hanya dapat membuat satu laporan diniyyah per hari.",
-    };
+    return { statusCode: 422, msg: "Laporan diniyyah hari ini sudah dibuat. Silakan perbarui yang ada." };
   }
   const laporanDiniyyahHarian = await LaporanDiniyyahModel.create({
-    ...payload,
+    ...ambilKolom(req.body),
+    laporan_harian_pkl_id: induk.id,
     student_id: req.student_id,
     tanggal: today,
   });
   return {
     statusCode: 201,
-    status: "success",
-    message: "Data Berhasil Diupload",
+    msg: "Laporan diniyyah berhasil disimpan",
     data: laporanDiniyyahHarian,
   };
 });
@@ -66,36 +87,29 @@ const laporanDiniyyahList = response.requestResponse(async (req, res) => {
 
 const updateLaporanDiniyyah = response.requestResponse(async (req, res) => {
   const { id } = req.params;
-  let payload = req.body;
+  // hanya laporan milik siswa ini
   const laporanDiniyyah = await LaporanDiniyyahModel.findOne({
-    where: {
-      id: id,
-    },
+    where: { id, student_id: req.student_id },
   });
   if (laporanDiniyyah === null) {
-    return res.status(422).json({
-      status: "Fail",
-      msg: `Laporan Pkl dengan id ${id} tidak dapat Ditemukan`,
-    });
+    return { statusCode: 422, msg: "Laporan diniyyah tidak ditemukan" };
   }
-
-  await LaporanDiniyyahModel.update(payload, {
-    where: {
-      id: id,
-    },
-  });
+  if (laporanDiniyyah.tanggal !== hariIni()) {
+    return { statusCode: 422, msg: "Laporan diniyyah hanya bisa diubah di hari yang sama" };
+  }
+  const payload = ambilKolom(req.body);
+  await LaporanDiniyyahModel.update(payload, { where: { id, student_id: req.student_id } });
   return {
     statusCode: 201,
-    message: `Data dengan id ${id} Berhasil Di Update`,
-    data: req.body,
+    msg: "Laporan diniyyah berhasil diperbarui",
+    data: payload,
   };
 });
 const getDetailByPklId = response.requestResponse(async (req, res) => {
   const { id } = req.params;
   const laporanDiniyyah = await LaporanDiniyyahModel.findOne({
-    where: {
-      laporan_harian_pkl_id: id,
-    },
+    // hanya milik siswa ini
+    where: { laporan_harian_pkl_id: id, student_id: req.student_id },
   });
   if (laporanDiniyyah === null) {
     return {

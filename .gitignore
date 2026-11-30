@@ -21,3 +21,7 @@ yarn-error.log
 # backup database (berisi data asli, JANGAN di-commit)
 /backups
 /backup/rclone
+
+# file environment berisi rahasia (.env, .env.tes, .env.production, dll.)
+.env*
+!.env.example

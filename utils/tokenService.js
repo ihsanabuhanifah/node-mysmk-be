@@ -35,6 +35,10 @@ async function buildAccessPayload(user, loginAs) {
     });
   } else if (roleId === 9) {
     siswa = await models.student.findOne({ attributes: ["id"], where: { user_id: user.id } });
+    // SEMENTARA, UJI LOKAL SAJA — JANGAN DI-COMMIT. SISWA_PREVIEW="<user_id>:<student_id>" di .env
+    // membuat akun uji melihat menu siswa sebagai student_id lain tanpa mengubah data siswa itu.
+    const [uPreview, sPreview] = String(process.env.SISWA_PREVIEW || "").split(":").map(Number);
+    if (uPreview && sPreview && uPreview === Number(user.id)) siswa = { id: sPreview };
   } else {
     guru = await models.teacher.findOne({ attributes: ["id"], where: { user_id: user.id } });
     const roles = await models.user_role.findAll({

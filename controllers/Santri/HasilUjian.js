@@ -56,7 +56,7 @@ const listHasilUjain = async (req, res) => {
 				model: ujianModel,
 				as: 'ujian',
 				// hanya kolom yang dibutuhkan (sebelumnya typo "atrributes" -> semua kolom ikut terkirim)
-				attributes: ['id', 'judul_ujian', 'jenis_ujian', 'tipe_ujian', 'durasi', 'waktu_mulai', 'waktu_selesai'],
+				attributes: ['id', 'judul_ujian', 'jenis_ujian', 'tipe_ujian', 'durasi', 'waktu_mulai', 'waktu_selesai', 'is_hirarki', 'urutan'],
         where: {
           ...(checkQuery(judul_ujian) && {
 						judul_ujian: {
