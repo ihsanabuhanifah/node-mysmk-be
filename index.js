@@ -30,7 +30,10 @@ const {
 } = require("./controllers/Wali/PembayaranController");
 
 const job = cron.schedule("06 00 * * *", scheduleKelas);
-const kehadiran_guru = cron.schedule("05 00 * * *", createKehadiran);
+// DINONAKTIFKAN (30-11-2026): absensi guru sudah pindah ke mesin fingerprint.
+// Cron ini hanya membuat baris kehadiran_gurus kosong (tanpa jam/status) setiap malam.
+// cron.schedule() langsung aktif saat dibuat, jadi definisinya ikut dimatikan, bukan hanya .start().
+// const kehadiran_guru = cron.schedule("05 00 * * *", createKehadiran);
 const halaqoh = cron.schedule("02 00 * * *", scheduleHalaqoh);
 const notifikasi = cron.schedule("00 00 05 * *", createNotification);
 // bersihkan refresh token kedaluwarsa/dicabut setiap hari pukul 03:30
@@ -279,7 +282,7 @@ server.on("close", () => {
 
 resetCatatan.start();
 job.start();
-kehadiran_guru.start();
+// kehadiran_guru.start(); // dinonaktifkan, lihat catatan di atas
 halaqoh.start();
 notifikasi.start();
 

@@ -335,6 +335,12 @@ guru.get(
   "/dashboard",
   require("../../controllers/Guru/DashboardGuruController").dashboardGuru
 );
+// Dashboard Kepala Sekolah (asesmen) - peran Kepala Sekolah + akun pratinjau (KEPSEK_PREVIEW_USER_IDS)
+guru.get(
+  "/dashboard-kepsek",
+  require("../../middleware/requireKepsekMiddleware"),
+  require("../../controllers/Guru/DashboardKepsekController").dashboardKepsek
+);
 guru.put("/daftar-guru/status", requireAdminMiddleware, ubahStatusGuru);
 guru.put("/daftar-guru/:id/roles", requireAdminMiddleware, aturRoleGuru);
 guru.put("/daftar-guru/:id/profil", requireAdminMiddleware, editProfilGuru);
@@ -374,6 +380,8 @@ guru.post("/ujian/create", createUjian);
 guru.get("/ujian/list", listUjian);
 guru.get("/ujian/list/berjalan", listUjianBerjalan);
 guru.get("/ujian/list/hari-ini", listUjianHari);
+// Ujian PAS/PTS/US semua guru dalam satu periode (menu "Jadwal Asesmen")
+guru.get("/ujian/periode", require("../../controllers/Guru/UjianPeriodeController").listUjianPeriode);
 guru.get("/ujian/detail/:id", detailUjian);
 guru.get("/ujian/analisa/:id", AnalisislUjian);
 guru.post("/ujian/cek-urutan", cekUrutan);
