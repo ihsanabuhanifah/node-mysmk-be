@@ -386,6 +386,31 @@ async function importRombel(req, res) {
   }
 }
 
+// ---- Upload & hapus file (dipakai editor soal, jawaban essay siswa, foto profil) ----
+const FOLDER_UPLOAD = require("path").resolve("public/data/uploads");
+// File di folder ini disajikan langsung (express.static) dari domain API, jadi tipe yang bisa
+// menjalankan skrip di browser ditolak (HTML/SVG/JS/dll.).
+const EKSTENSI_DILARANG = /\.(html?|xhtml|svgz?|js|mjs|cjs|xml|php\d?|phtml|sh|exe|bat|cmd|jar|jsp|aspx?)$/i;
+const POLA_NAMA_FILE = /^[\w.-]+$/;
+// Pemilik file yang diunggah (di memori): hanya pengunggahnya yang boleh menghapus.
+// Setelah server restart catatan hilang -> file lama tidak dihapus (aman, hanya tersisa di disk).
+const pemilikUpload = new Map();
+const UMUR_CATATAN_MS = 7 * 24 * 3600 * 1000;
+
+function tolakFileBerbahaya(req, res, next) {
+  const f = req.file;
+  if (!f) return next();
+  if (EKSTENSI_DILARANG.test(f.originalname || "") || EKSTENSI_DILARANG.test(f.filename || "")) {
+    try {
+      fs.unlinkSync(f.path);
+    } catch (e) {
+      /* abaikan */
+    }
+    return res.status(422).json({ status: "Fail", msg: "Jenis file ini tidak diizinkan" });
+  }
+  next();
+}
+
 async function uploadImage(req, res) {
   try {
     if (req.file == undefined) {
@@ -395,6 +420,11 @@ async function uploadImage(req, res) {
     }
 
     console.log("req", req.file);
+    pemilikUpload.set(req.file.filename, { id: String(req.id), waktu: Date.now() });
+    if (pemilikUpload.size > 5000) {
+      const batas = Date.now() - UMUR_CATATAN_MS;
+      for (const [k, v] of pemilikUpload) if (v.waktu < batas) pemilikUpload.delete(k);
+    }
     let url = `${process.env.BASE_FILE_URL}/${req.file.filename}`;
     res.json({
       status: "Success",
@@ -411,9 +441,20 @@ async function uploadImage(req, res) {
 }
 
 async function hapusFile(req, res) {
-  const { path } = req.body;
+  // FE mengirim nama file saja (mis. "file-1732....jpg"); path lain/traversal ditolak
+  const nama = require("path").basename(String(req.body?.path || ""));
   try {
-    fs.unlinkSync(path);
+    if (!POLA_NAMA_FILE.test(nama) || nama.startsWith(".")) {
+      return res.status(422).json({ status: "Fail", msg: "Nama file tidak valid" });
+    }
+    const pemilik = pemilikUpload.get(nama);
+    if (!pemilik || pemilik.id !== String(req.id)) {
+      // bukan file yang diunggah akun ini (atau catatan hilang karena restart): tidak dihapus
+      return res.json({ status: "Success", msg: "File tidak dihapus" });
+    }
+    const lokasi = require("path").join(FOLDER_UPLOAD, nama);
+    if (fs.existsSync(lokasi)) fs.unlinkSync(lokasi);
+    pemilikUpload.delete(nama);
     return res.json({
       status: "Success",
       msg: "File Berhasil dihapus",
@@ -436,4 +477,5 @@ module.exports = {
   uploadImage,
   importRombel,
   hapusFile,
+  tolakFileBerbahaya,
 };

@@ -96,10 +96,12 @@ async function dashboardGuru(req, res) {
         { t: guru.id }
       );
       const [ujian] = await q(
-        `SELECT SUM(NOW() BETWEEN waktu_mulai AND waktu_selesai) AS berjalan,
+        // waktu ujian = jam dinding WIB berlabel UTC, jadi dibandingkan dengan "sekarang WIB"
+        // (dulu NOW() = UTC, sehingga "berjalan" meleset 7 jam)
+        `SELECT SUM(:sekarang BETWEEN waktu_mulai AND waktu_selesai) AS berjalan,
                 SUM(DATE(waktu_mulai) = :tgl) AS hari_ini
            FROM ujians WHERE teacher_id = :t AND status = 'open'`,
-        { t: guru.id, tgl: tanggal }
+        { t: guru.id, tgl: tanggal, sekarang: new Date(Date.now() + 7 * 3600 * 1000) }
       );
       const [halaqoh] = await q(
         `SELECT COUNT(*) AS jumlah FROM halaqohs WHERE teacher_id = :t`,
