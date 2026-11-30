@@ -40,6 +40,14 @@ if (config?.use_env_variable !== undefined) {
     define: {
       underscored: true,
     },
+    // Bawaan Sequelize hanya 5 koneksi: saat banyak siswa akses bersamaan (mis. ujian) request
+    // mengantre lalu timeout. MySQL server max_connections = 151 (puncak pemakaian 45).
+    pool: {
+      max: Number(process.env.DB_POOL_MAX) || 20,
+      min: 0,
+      acquire: 30000, // tunggu koneksi maks 30 detik (bawaan 60 detik)
+      idle: 10000,
+    },
   });
 }
 

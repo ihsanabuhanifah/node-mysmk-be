@@ -81,6 +81,11 @@ const isTersembunyi = (userId) => HIDDEN_ONLINE_USER_IDS.has(String(userId));
 const anggotaTerlihat = (members) =>
   Array.from(members.values()).filter((m) => !isTersembunyi(m.id));
 const catatanUjian = [];
+// Batas riwayat catatan ujian yang disimpan & dikirim (sebelumnya tak terbatas -> makin berat).
+const MAKS_CATATAN = 300;
+// Ruang khusus pengamat (guru). Siswa tidak perlu menerima daftar online & catatan ujian;
+// dulu dikirim ke SEMUA anggota (termasuk ratusan siswa) setiap ada yang masuk/keluar/melanggar.
+const ruangPengamat = (roomId) => `${roomId}:pengamat`;
 const pesanchat = [];
 
 const resetCatatanUjian = () => {
@@ -101,8 +106,9 @@ io.on("connection", (socket) => {
       // Validasi
       if (!roomId || !user?.id) throw new Error("Room ID and user ID required");
 
-      // Join room
+      // Join room (guru/non-siswa juga masuk ruang pengamat)
       socket.join(roomId);
+      if (user.role !== "Siswa") socket.join(ruangPengamat(roomId));
 
       // Inisialisasi room jika belum ada
       if (!roomMembers.has(roomId)) {
@@ -123,7 +129,7 @@ io.on("connection", (socket) => {
 
       // Kirim update ke semua anggota room (akun tersembunyi tidak diumumkan)
       if (!isTersembunyi(user.id)) {
-        io.to(roomId).emit("room-update", {
+        io.to(ruangPengamat(roomId)).emit("room-update", {
           type: "user-joined",
           roomId,
           user,
@@ -164,7 +170,7 @@ io.on("connection", (socket) => {
     if (roomMembers.has(roomId) && roomMembers.get(roomId).has(userId)) {
       roomMembers.get(roomId).delete(userId);
       if (!isTersembunyi(userId)) {
-        io.to(roomId).emit("room-update", {
+        io.to(ruangPengamat(roomId)).emit("room-update", {
           type: "user-left",
           roomId,
           userId,
@@ -181,7 +187,7 @@ io.on("connection", (socket) => {
         if (user.socketId === socket.id) {
           members.delete(userId);
           if (!isTersembunyi(user.id)) {
-            io.to(roomId).emit("room-update", {
+            io.to(ruangPengamat(roomId)).emit("room-update", {
               type: "user-left",
               roomId,
               userId: user.id,
@@ -234,8 +240,9 @@ io.on("connection", (socket) => {
         id: id,
         userId: userId,
       });
+      if (catatanUjian.length > MAKS_CATATAN) catatanUjian.length = MAKS_CATATAN;
 
-      socket.to(roomId).emit("catatan.reply", { catatanUjian });
+      socket.to(ruangPengamat(roomId)).emit("catatan.reply", { catatanUjian });
     } catch (error) {
       console.error("Error in catatan handler:", error);
     }
@@ -262,7 +269,7 @@ const inactiveCheckInterval = setInterval(() => {
         }
 
         if (!isTersembunyi(user.id)) {
-          io.to(roomId).emit("room-update", {
+          io.to(ruangPengamat(roomId)).emit("room-update", {
             type: "user-timeout",
             roomId,
             userId,
