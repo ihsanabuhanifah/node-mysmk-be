@@ -64,6 +64,19 @@ let clients = [];
 
 // Simpan di level server (bukan per socket)
 const roomMembers = new Map();
+
+// Akun yang tidak ditampilkan di daftar "Online" (id tabel users).
+// Atur lewat .env: HIDDEN_ONLINE_USER_IDS=4,10   (default: 4)
+const HIDDEN_ONLINE_USER_IDS = new Set(
+  String(process.env.HIDDEN_ONLINE_USER_IDS ?? "4")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean),
+);
+const isTersembunyi = (userId) => HIDDEN_ONLINE_USER_IDS.has(String(userId));
+// Daftar anggota room tanpa akun tersembunyi
+const anggotaTerlihat = (members) =>
+  Array.from(members.values()).filter((m) => !isTersembunyi(m.id));
 const catatanUjian = [];
 const pesanchat = [];
 
@@ -105,17 +118,19 @@ io.on("connection", (socket) => {
         lastActive: Date.now() // Tambahkan timestamp aktif terakhir
       });
 
-      // Kirim update ke semua anggota room
-      io.to(roomId).emit("room-update", {
-        type: "user-joined",
-        roomId,
-        user,
-        members: Array.from(room.values()),
-      });
+      // Kirim update ke semua anggota room (akun tersembunyi tidak diumumkan)
+      if (!isTersembunyi(user.id)) {
+        io.to(roomId).emit("room-update", {
+          type: "user-joined",
+          roomId,
+          user,
+          members: anggotaTerlihat(room),
+        });
+      }
 
       callback({
         success: true,
-        members: Array.from(room.values()),
+        members: anggotaTerlihat(room),
       });
     } catch (error) {
       callback({ success: false, error: error.message });
@@ -136,7 +151,7 @@ io.on("connection", (socket) => {
 
   socket.on("get-members", (roomId, callback) => {
     const members = roomMembers.has(roomId)
-      ? Array.from(roomMembers.get(roomId).values())
+      ? anggotaTerlihat(roomMembers.get(roomId))
       : [];
     callback({ success: true, members });
   });
@@ -145,12 +160,14 @@ io.on("connection", (socket) => {
   socket.on("leave-room", ({ roomId, userId }) => {
     if (roomMembers.has(roomId) && roomMembers.get(roomId).has(userId)) {
       roomMembers.get(roomId).delete(userId);
-      io.to(roomId).emit("room-update", {
-        type: "user-left",
-        roomId,
-        userId,
-        members: Array.from(roomMembers.get(roomId).values()),
-      });
+      if (!isTersembunyi(userId)) {
+        io.to(roomId).emit("room-update", {
+          type: "user-left",
+          roomId,
+          userId,
+          members: anggotaTerlihat(roomMembers.get(roomId)),
+        });
+      }
     }
   });
 
@@ -160,12 +177,14 @@ io.on("connection", (socket) => {
       members.forEach((user, userId) => {
         if (user.socketId === socket.id) {
           members.delete(userId);
-          io.to(roomId).emit("room-update", {
-            type: "user-left",
-            roomId,
-            userId: user.id,
-            members: Array.from(members.values()),
-          });
+          if (!isTersembunyi(user.id)) {
+            io.to(roomId).emit("room-update", {
+              type: "user-left",
+              roomId,
+              userId: user.id,
+              members: anggotaTerlihat(members),
+            });
+          }
         }
       });
     });
@@ -239,13 +258,15 @@ const inactiveCheckInterval = setInterval(() => {
           userSocket.leave(roomId);
         }
 
-        io.to(roomId).emit("room-update", {
-          type: "user-timeout",
-          roomId,
-          userId,
-          members: Array.from(members.values()),
-          message: `${user.name} telah keluar karena tidak aktif`
-        });
+        if (!isTersembunyi(user.id)) {
+          io.to(roomId).emit("room-update", {
+            type: "user-timeout",
+            roomId,
+            userId,
+            members: anggotaTerlihat(members),
+            message: `${user.name} telah keluar karena tidak aktif`
+          });
+        }
       }
     });
   });
