@@ -31,59 +31,81 @@ jobs:
         run: npm test
 
   deploy:
-    name: CD (docker compose lewat self-hosted runner)
+    name: CD (deploy ke VPS lewat SSH)
     needs: ci
     # deploy hanya saat push / manual ke main, bukan saat pull request
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: self-hosted
+    # runner milik GitHub; VPS tidak perlu self-hosted runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     # cegah 2 deploy berjalan bersamaan
     concurrency:
       group: deploy-backend
       cancel-in-progress: false
     env:
-      # Atur di GitHub: Settings > Secrets and variables > Actions > Variables
-      # folder clone repo backend di server (berisi .env & docker-compose.yml)
-      APP_DIR: ${{ vars.APP_DIR }}
+      # Secrets (Settings > Secrets and variables > Actions > Secrets):
+      #   VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_KNOWN_HOSTS, VPS_PORT (opsional, default 22)
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+      # Struktur di VPS:
+      #   /home/rehan/node-mysmk-be/compose.yaml      -> service "be", container "be-mysmk", .env
+      #   /home/rehan/node-mysmk-be/node-mysmk-be/    -> clone repo ini (build context)
+      # Bisa diganti lewat Variables bila lokasi berubah.
+      BE_COMPOSE_DIR: ${{ vars.BE_COMPOSE_DIR || '/home/rehan/node-mysmk-be' }}
+      BE_REPO_DIR: ${{ vars.BE_REPO_DIR || '/home/rehan/node-mysmk-be/node-mysmk-be' }}
     steps:
-      - name: Pastikan APP_DIR & .env ada
+      - name: Siapkan kunci SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
-          if [ -z "$APP_DIR" ]; then
-            echo "::error::Variable APP_DIR belum diisi (folder repo backend di server, mis. /home/student/node-mysmk-be)"
-            exit 1
-          fi
-          if [ ! -f "$APP_DIR/.env" ]; then echo "::error::$APP_DIR/.env tidak ditemukan"; exit 1; fi
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v belum diisi di GitHub"; exit 1; fi
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Tarik kode terbaru
-        working-directory: ${{ vars.APP_DIR }}
+      - name: Deploy di VPS
         run: |
+          ssh -i ~/.ssh/id_deploy -p "$VPS_PORT" \
+            -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "$VPS_USER@$VPS_HOST" \
+            "BE_COMPOSE_DIR=$(printf '%q' "$BE_COMPOSE_DIR") BE_REPO_DIR=$(printf '%q' "$BE_REPO_DIR") bash -s" <<'SCRIPT'
+          set -euo pipefail
+
+          echo "== Tarik kode terbaru"
+          cd "$BE_REPO_DIR"
           git fetch origin main
           git checkout main
           git pull --ff-only origin main
+          git log -1 --oneline
 
-      - name: Build & jalankan container
-        working-directory: ${{ vars.APP_DIR }}
-        run: docker compose up -d --build --remove-orphans
+          echo "== Build & jalankan container"
+          cd "$BE_COMPOSE_DIR"
+          [ -f .env ] || { echo "$BE_COMPOSE_DIR/.env tidak ditemukan"; exit 1; }
+          docker compose up -d --build be
 
-      - name: Jalankan migrasi database
-        working-directory: ${{ vars.APP_DIR }}
-        run: |
-          # pakai environment DB yang sama dengan aplikasi (APP_ENV di .env server)
-          docker compose exec -T api sh -c '
-            DB_ENV=$(node -p "require(\"dotenv\").config(); process.env.APP_ENV || \"\"")
-            if [ -z "$DB_ENV" ]; then echo "APP_ENV tidak ditemukan di .env"; exit 1; fi
-            npx sequelize-cli db:migrate --env "$DB_ENV"
-          '
+          echo "== Migrasi database"
+          # APP_ENV diambil dari .env (env_file di compose.yaml)
+          docker compose exec -T be sh -c 'npx sequelize-cli db:migrate --env "$APP_ENV"'
 
-      - name: Cek container berjalan
-        working-directory: ${{ vars.APP_DIR }}
-        run: |
+          echo "== Cek container"
           sleep 5
-          docker compose ps
-          if [ "$(docker inspect -f '{{.State.Running}}' mysmk-api)" != "true" ]; then
-            docker compose logs --tail=100 api
-            echo "::error::Container mysmk-api tidak berjalan"
+          docker compose ps be
+          if [ "$(docker inspect -f '{{.State.Running}}' be-mysmk)" != "true" ]; then
+            docker compose logs --tail=100 be
+            echo "Container be-mysmk tidak berjalan"
             exit 1
           fi
 
-      - name: Bersihkan image lama
-        run: docker image prune -f
+          echo "== Bersihkan image lama"
+          docker image prune -f
+          SCRIPT
+
+      - name: Hapus kunci SSH
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
