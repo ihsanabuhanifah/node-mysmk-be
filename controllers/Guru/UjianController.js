@@ -12,6 +12,25 @@ const { RESPONSE_API } = require("../../utils/response");
 const { isBenar, parseJSON, TIPE_MANUAL } = require("../../utils/penilaianUjian");
 const { ujianMilik, bolehKelola } = require("../../utils/aksesUjian");
 
+// waktu_mulai/waktu_selesai ujian disimpan sebagai JAM DINDING WIB (berlabel UTC),
+// lihat Santri/ExamController (ujianKeWaktuNyata). Form mengirim "YYYY-MM-DDTHH:mm"
+// tanpa zona; kalau dibiarkan, Node membacanya sesuai TZ server (Docker: Asia/Jakarta)
+// sehingga tersimpan mundur 7 jam. Paksa dibaca sebagai UTC agar jam dinding tetap.
+const POLA_TANPA_ZONA = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+function keJamDinding(v) {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (!POLA_TANPA_ZONA.test(t)) return v;
+  const iso = t.replace(" ", "T");
+  return new Date(iso.length === 16 ? `${iso}:00Z` : `${iso}Z`);
+}
+function normalisasiWaktuUjian(p) {
+  if (!p) return p;
+  if (p.waktu_mulai !== undefined) p.waktu_mulai = keJamDinding(p.waktu_mulai);
+  if (p.waktu_selesai !== undefined) p.waktu_selesai = keJamDinding(p.waktu_selesai);
+  return p;
+}
+
 // Durasi (menit) tidak boleh melebihi rentang waktu_mulai..waktu_selesai
 function validasiWaktuUjian(p) {
   if (!p) return null;
@@ -110,7 +129,7 @@ const createPenilaian = async (req, res) => {
 
 const createUjian = async (req, res) => {
   try {
-    const payload = req.body.payload[0];
+    const payload = normalisasiWaktuUjian(req.body.payload[0]);
 
     const errWaktu = validasiWaktuUjian(payload);
     if (errWaktu) {
@@ -397,7 +416,7 @@ const updateUjian = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const payload = req.body.payload[0];
+    const payload = normalisasiWaktuUjian(req.body.payload[0]);
     const ujian = await UjianController.findOne({
       where: {
         id: id,
