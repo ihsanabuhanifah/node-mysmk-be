@@ -8,6 +8,14 @@ const basename = path.basename(__filename);
 const env = process.env.APP_ENV;
 const config = require(__dirname + "/../config/config.js")[env];
 const db = {};
+// Matikan log query SQL di produksi untuk hemat CPU, disk I/O, dan ukuran log Docker.
+// Bisa diaktifkan sementara saat debugging dengan SQL_LOGGING=true di .env.
+const logging =
+  process.env.SQL_LOGGING === "true"
+    ? console.log
+    : env === "production"
+    ? false
+    : console.log;
 
 let sequelize;
 
@@ -20,6 +28,7 @@ if (config?.use_env_variable !== undefined) {
     port: config.port,
     dialect: config.dialect,
     dialectOptions: config?.dialectOptions,
+    logging,
     define: {
       underscored: true,
       charset: "utf8mb4",
@@ -37,6 +46,7 @@ if (config?.use_env_variable !== undefined) {
     port: config.port,
     dialect: config.dialect,
     dialectOptions: config.dialectOptions,
+    logging,
     define: {
       underscored: true,
     },

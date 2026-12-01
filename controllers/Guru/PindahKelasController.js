@@ -22,6 +22,7 @@ const KelasStudentModel = models.kelas_student;
 const RiwayatModel = models.riwayat_kelas;
 const { STATUS_PINDAH_SEKOLAH } = require("../../utils/statusAkun");
 const { clearStatusCache } = require("../../middleware/jwtValidateMiddleware");
+const { tambahUjianBerjalan } = require("../../utils/ujianSiswaBaru");
 
 const includeKelasTa = [
   { model: models.kelas, as: "kelas", attributes: ["id", "nama_kelas"] },
@@ -185,6 +186,7 @@ async function pindahKelas(req, res) {
     const userIdsDiaktifkan = [];
     const result = await sequelize.transaction(async (t) => {
       let dipindah = 0;
+      let ujianDitambahkan = 0;
       const dilewati = [];
 
       for (const student_id of ids) {
@@ -238,6 +240,8 @@ async function pindahKelas(req, res) {
             },
             { transaction: t }
           );
+          // Ujian kelas tujuan yang sudah dibuka sebelum siswa masuk
+          ujianDitambahkan += await tambahUjianBerjalan({ student_id, kelas_id, transaction: t });
           dipindah += 1;
           continue;
         }
@@ -295,17 +299,23 @@ async function pindahKelas(req, res) {
           },
           { transaction: t }
         );
+        // Ujian kelas tujuan yang sudah dibuka sebelum siswa masuk
+        ujianDitambahkan += await tambahUjianBerjalan({ student_id, kelas_id, transaction: t });
         dipindah += 1;
       }
 
-      return { dipindah, dilewati };
+      return { dipindah, dilewati, ujianDitambahkan };
     });
 
     clearStatusCache(userIdsDiaktifkan);
 
     return res.json({
       status: "Success",
-      msg: `${result.dipindah} siswa berhasil dipindahkan ke ${kelas.nama_kelas}`,
+      msg:
+        `${result.dipindah} siswa berhasil dipindahkan ke ${kelas.nama_kelas}` +
+        (result.ujianDitambahkan
+          ? `. ${result.ujianDitambahkan} ujian yang sedang/akan berjalan ditambahkan untuk siswa tersebut`
+          : ""),
       ...result,
     });
   } catch (err) {
