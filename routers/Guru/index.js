@@ -289,6 +289,7 @@ guru.delete("/siswa/kelas/delete/:id", deleteSiswaKelas);
 const {
   listSiswaTanpaKelas,
   listAlumni,
+  listPindahSekolah,
   ringkasanKelas,
   listAnggotaKelas,
   pindahKelas,
@@ -298,6 +299,7 @@ const {
 const requireAdminMiddleware = require("../../middleware/requireAdminMiddleware");
 guru.get("/siswa/kelas/ringkasan", ringkasanKelas);
 guru.get("/siswa/alumni", listAlumni);
+guru.get("/siswa/pindah-sekolah", listPindahSekolah);
 guru.get("/siswa/tanpa-kelas", listSiswaTanpaKelas);
 // daftar guru + kelola (status, role, profil: khusus Admin)
 const {

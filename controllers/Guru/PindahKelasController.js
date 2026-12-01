@@ -638,9 +638,84 @@ async function listAlumni(req, res) {
   }
 }
 
+// GET /guru/siswa/pindah-sekolah?ta_id=&keyword=&page=&pageSize=
+// Siswa yang akunnya berstatus pindah sekolah (users.status = "pindah"), beserta
+// catatan pindah_sekolah terakhirnya (tanggal, sekolah tujuan, kelas asal, pencatat).
+// ta_id = tahun ajaran kelas asal saat pindah.
+const sekolahTujuanDari = (keterangan) => {
+  const m = /^Pindah ke (.+?)(?:\. |$)/.exec(String(keterangan || ""));
+  return m ? m[1] : null;
+};
+
+async function listPindahSekolah(req, res) {
+  try {
+    const limit = Number(req.query.pageSize) || 10;
+    const offset = Number(req.query.page) || 0;
+    const kw = String(req.query.keyword || "").trim();
+    const taId = Number(req.query.ta_id) || null;
+
+    const from = `
+        FROM students s
+        JOIN users u ON u.id = s.user_id
+        LEFT JOIN riwayat_kelas r ON r.id = (
+          SELECT MAX(r2.id) FROM riwayat_kelas r2
+           WHERE r2.student_id = s.id AND r2.jenis = 'pindah_sekolah')`;
+    const where = "WHERE u.status = :pindah";
+    const filter = `
+         ${kw ? "AND (s.nama_siswa LIKE :kw OR s.nis LIKE :kw OR s.nisn LIKE :kw)" : ""}
+         ${taId ? "AND r.dari_ta_id = :taId" : ""}`;
+    const replacements = { pindah: STATUS_PINDAH_SEKOLAH, kw: `%${kw}%`, taId, limit, offset };
+
+    const [rows, [{ count }], ringkasan] = await Promise.all([
+      sequelize.query(
+        `SELECT s.id AS student_id, s.nama_siswa, s.nis, s.nisn, s.angkatan,
+                u.id AS user_id, u.email,
+                r.id AS riwayat_id, r.created_at AS tanggal_pindah, r.keterangan,
+                r.dari_semester, kd.nama_kelas AS dari_kelas,
+                td.id AS dari_ta_id, td.nama_tahun_ajaran AS dari_ta,
+                ob.name AS dicatat_oleh
+           ${from}
+           LEFT JOIN kelas kd ON kd.id = r.dari_kelas_id
+           LEFT JOIN ta td ON td.id = r.dari_ta_id
+           LEFT JOIN users ob ON ob.id = r.created_by
+           ${where} ${filter}
+          ORDER BY r.created_at IS NULL, r.created_at DESC, s.nama_siswa ASC
+          LIMIT :limit OFFSET :offset`,
+        { type: QueryTypes.SELECT, replacements }
+      ),
+      sequelize.query(`SELECT COUNT(*) AS count ${from} ${where} ${filter}`, {
+        type: QueryTypes.SELECT,
+        replacements,
+      }),
+      sequelize.query(
+        `SELECT r.dari_ta_id AS ta_id, t.nama_tahun_ajaran, COUNT(*) AS jumlah
+           ${from}
+           LEFT JOIN ta t ON t.id = r.dari_ta_id
+           ${where}
+          GROUP BY r.dari_ta_id, t.nama_tahun_ajaran
+          ORDER BY t.nama_tahun_ajaran DESC`,
+        { type: QueryTypes.SELECT, replacements }
+      ),
+    ]);
+
+    const data = rows.map((r) => ({ ...r, sekolah_tujuan: sekolahTujuanDari(r.keterangan) }));
+    return res.json({
+      status: "Success",
+      page: req.page,
+      pageSize: limit,
+      data: { count: Number(count), rows: data },
+      ringkasan,
+    });
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({ status: "fail", msg: "Terjadi Kesalahan" });
+  }
+}
+
 module.exports = {
   listSiswaTanpaKelas,
   listAlumni,
+  listPindahSekolah,
   ringkasanKelas,
   listAnggotaKelas,
   pindahKelas,

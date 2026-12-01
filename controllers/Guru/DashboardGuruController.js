@@ -171,12 +171,17 @@ async function dashboardGuru(req, res) {
       const [p] = await q(
         `SELECT
            (SELECT COUNT(*) FROM students s
-             WHERE NOT EXISTS (SELECT 1 FROM kelas_students ks WHERE ks.student_id = s.id)) AS siswa_tanpa_kelas,
+              LEFT JOIN users u ON u.id = s.user_id
+             WHERE NOT EXISTS (SELECT 1 FROM kelas_students ks WHERE ks.student_id = s.id)
+               AND (u.status IS NULL OR u.status <> :pindah)) AS siswa_tanpa_kelas,
            (SELECT COUNT(DISTINCT t.id) FROM teachers t JOIN jadwals j ON j.teacher_id = t.id AND j.status = 1
              WHERE t.status <> 'active') AS guru_nonaktif_berjadwal,
            (SELECT COUNT(DISTINCT r.student_id) FROM riwayat_kelas r
               JOIN students s ON s.id = r.student_id JOIN users u ON u.id = s.user_id
-             WHERE r.jenis = 'pindah_sekolah' AND u.status <> :pindah) AS pindah_belum_diblokir`,
+             WHERE r.jenis = 'pindah_sekolah' AND u.status <> :pindah
+               -- hanya bila catatan terakhirnya pindah sekolah (bukan yang sudah kembali)
+               AND r.id = (SELECT MAX(r2.id) FROM riwayat_kelas r2 WHERE r2.student_id = r.student_id)
+           ) AS pindah_belum_diblokir`,
         { pindah: STATUS_PINDAH_SEKOLAH }
       );
       perhatian = {
