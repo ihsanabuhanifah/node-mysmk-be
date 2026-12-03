@@ -47,19 +47,25 @@ async function pemantauanUjian(req, res) {
       ? String(req.query.tanggal)
       : hariIni;
     const kelasId = req.query.kelas_id ? Number(req.query.kelas_id) : null;
-    const mode = req.query.mode === "berjalan" ? "berjalan" : "semua";
+    const mode = req.query.mode === "semua" ? "semua" : "berjalan";
 
     const awalHari = `${tanggal} 00:00:00`;
     const akhirHari = `${tanggal} 23:59:59`;
 
-    // Daftar kelas yang punya ujian pada tanggal tersebut (untuk dropdown filter kelas)
+    // Daftar kelas yang punya ujian sesuai mode (berjalan sekarang vs semua tanggal itu)
     const kelasRows = await q(
-      `SELECT DISTINCT k.id, k.nama_kelas
-         FROM ujians u
-         JOIN kelas k ON k.id = u.kelas_id
-        WHERE (DATE(u.waktu_mulai) = :tanggal OR (u.waktu_mulai <= :akhirHari AND u.waktu_selesai >= :awalHari))
-        ORDER BY k.nama_kelas ASC`,
-      { tanggal, awalHari, akhirHari }
+      mode === "berjalan"
+        ? `SELECT DISTINCT k.id, k.nama_kelas
+             FROM ujians u
+             JOIN kelas k ON k.id = u.kelas_id
+            WHERE u.waktu_mulai <= :nowWallStr AND u.waktu_selesai >= :nowWallStr
+            ORDER BY k.nama_kelas ASC`
+        : `SELECT DISTINCT k.id, k.nama_kelas
+             FROM ujians u
+             JOIN kelas k ON k.id = u.kelas_id
+            WHERE (DATE(u.waktu_mulai) = :tanggal OR (u.waktu_mulai <= :akhirHari AND u.waktu_selesai >= :awalHari))
+            ORDER BY k.nama_kelas ASC`,
+      { tanggal, awalHari, akhirHari, nowWallStr }
     );
 
     // Ambil semua ujian pada tanggal yang dipilih (termasuk yang rentangnya melintasi tanggal itu)
