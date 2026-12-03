@@ -382,6 +382,8 @@ guru.post("/ujian/create", createUjian);
 guru.get("/ujian/list", listUjian);
 guru.get("/ujian/list/berjalan", listUjianBerjalan);
 guru.get("/ujian/list/hari-ini", listUjianHari);
+// Pemantauan ujian live 1 layar (filter per kelas & tanggal)
+guru.get("/ujian/pemantauan", require("../../controllers/Guru/PemantauanUjianController").pemantauanUjian);
 // Ujian PAS/PTS/US semua guru dalam satu periode (menu "Jadwal Asesmen")
 guru.get("/ujian/periode", require("../../controllers/Guru/UjianPeriodeController").listUjianPeriode);
 guru.get("/ujian/detail/:id", detailUjian);
