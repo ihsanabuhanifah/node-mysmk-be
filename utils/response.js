@@ -1,3 +1,6 @@
+const appLogger = require("./appLogger");
+const { ambilIp } = require("./auditLog");
+
 class RESPONSE_API {
   requestResponse(handler) {
     return async (req, res, next) => {
@@ -36,7 +39,15 @@ class RESPONSE_API {
           ...response,
         });
       } catch (err) {
-        console.error(err);
+        appLogger.error("CONTROLLER_ERROR", {
+          method: req.method,
+          path: (req.originalUrl || req.url || "").split("?")[0],
+          userId: req.id || undefined,
+          role: req.role || undefined,
+          ip: ambilIp(req) || undefined,
+          message: err?.message,
+          stack: err?.stack,
+        });
         res.status(500).json({
           msg: "Terjadi Kesalahan",
           error: err.message,

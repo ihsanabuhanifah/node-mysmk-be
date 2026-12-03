@@ -44,14 +44,52 @@ const bersihkanToken = cron.schedule("30 03 * * *", () =>
 const bersihkanAuditLog = cron.schedule("45 03 * * *", () =>
   require("./utils/auditLog").cleanupAuditLog().catch((e) => console.log("cleanup audit log", e?.message))
 );
+// hapus file log aplikasi lebih lama dari APP_LOG_DAYS hari (default 14) setiap hari pukul 03:50
+const appLogger = require("./utils/appLogger");
+const requestLoggerMiddleware = require("./middleware/requestLoggerMiddleware");
+const bersihkanAppLog = cron.schedule("50 03 * * *", () =>
+  appLogger.cleanupAppLogs().catch((e) => console.log("cleanup app log", e?.message))
+);
 
 app.use(cors());
 app.use(express.json());
 app.use(express.static("public/data/uploads"));
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
+app.use(requestLoggerMiddleware);
 
 app.use(router);
+
+// Global error handler Express agar error tak tertangani selalu tercatat di log aplikasi
+app.use((err, req, res, next) => {
+  appLogger.error("EXPRESS_ERROR", {
+    method: req.method,
+    path: (req.originalUrl || req.url || "").split("?")[0],
+    userId: req.id || undefined,
+    role: req.role || undefined,
+    message: err?.message,
+    stack: err?.stack,
+  });
+  if (res.headersSent) return next(err);
+  return res.status(err?.status || 500).json({
+    status: "Fail",
+    msg: "Terjadi Kesalahan",
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  appLogger.error("UNHANDLED_REJECTION", {
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : undefined,
+  });
+});
+
+process.on("uncaughtException", (err) => {
+  appLogger.error("UNCAUGHT_EXCEPTION", {
+    message: err?.message,
+    stack: err?.stack,
+  });
+});
 
 // socket io
 const server = http.createServer(app);
@@ -296,8 +334,11 @@ notifikasi.start();
 server.listen(port, async () => {
   try {
     await sequelize.authenticate();
+    appLogger.cleanupAppLogs().catch(() => {});
+    appLogger.info("SERVER_START", { port, env: process.env.APP_ENV || "unknown" });
     console.log(`Connection has been established successfully ${port}`);
   } catch (error) {
+    appLogger.error("DB_CONNECT_ERROR", { message: error?.message, stack: error?.stack });
     console.error("Koneksi ke database gagal");
   }
 });

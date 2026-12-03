@@ -28,8 +28,10 @@ const jwtValidateMiddleware = require("../middleware/jwtValidateMiddleware");
 const paginationMiddleware = require("../middleware/paginationMiddleware");
 const auditLogMiddleware = require("../middleware/auditLogMiddleware");
 const { createNotifPembayaran, detailPembayaranSiswa, ListPembayaran, createPembayaran } = require("../controllers/Wali/PembayaranController");
+const { reportClientError } = require("../controllers/AppLogController");
 
 
+router.post("/client-error", reportClientError);
 router.use("/landingPage", landingPageRouter);
 router.post("/pembayaran/notification", createNotifPembayaran);
 router.get("/pembayaran/detailSiswa/:student_id", detailPembayaranSiswa);

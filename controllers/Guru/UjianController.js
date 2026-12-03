@@ -130,6 +130,14 @@ const createPenilaian = async (req, res) => {
 const createUjian = async (req, res) => {
   try {
     const payload = normalisasiWaktuUjian(req.body.payload[0]);
+    const judul = typeof payload?.judul_ujian === "string" ? payload.judul_ujian.trim() : "";
+    if (!judul) {
+      return res.status(422).json({
+        status: "Fail",
+        msg: "Judul ujian / tujuan pembelajaran wajib diisi",
+      });
+    }
+    payload.judul_ujian = judul;
 
     const errWaktu = validasiWaktuUjian(payload);
     if (errWaktu) {
@@ -464,6 +472,17 @@ const updateUjian = async (req, res) => {
     }
     // status tidak boleh diubah lewat payload (membuka ujian hanya lewat createPenilaian)
     const { status: _abaikan, id: _id, teacher_id: _t, ...data } = payload;
+    const judulBaru =
+      data.judul_ujian !== undefined
+        ? (typeof data.judul_ujian === "string" ? data.judul_ujian.trim() : "")
+        : (typeof ujian.judul_ujian === "string" ? ujian.judul_ujian.trim() : "");
+    if (!judulBaru) {
+      return res.status(422).json({
+        status: "Fail",
+        msg: "Judul ujian / tujuan pembelajaran wajib diisi",
+      });
+    }
+    data.judul_ujian = judulBaru;
 
     await UjianController.update(
       {

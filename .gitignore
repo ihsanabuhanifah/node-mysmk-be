@@ -22,6 +22,9 @@ yarn-error.log
 /backups
 /backup/rclone
 
+# log aplikasi harian (JANGAN di-commit)
+/logs
+
 # file environment berisi rahasia (.env, .env.tes, .env.production, dll.)
 .env*
 !.env.example
